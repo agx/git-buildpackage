@@ -234,6 +234,7 @@ _gbp-pq() {
 		'drop:Drop the patch queue'
 		'apply:Add  a  single patch to the patch-queue'
 		'switch:Switch to the patch-queue branch if on the base branch and viceversa'
+		'review:Compare patches against their upstream origin using git range-diff'
 	)
 	# TODO: only display these commands once
 	_describe -t pqcommands gbp-pq pqcommands
@@ -477,6 +478,7 @@ _gbp-pq() {
 		'drop:Drop the patch queue'
 		'apply:Add  a  single patch to the patch-queue'
 		'switch:Switch to the patch-queue branch if on the base branch and viceversa'
+		'review:Compare patches against their upstream origin using git range-diff'
 	)
 	# TODO: only display these commands once
 	_describe -t pqcommands gbp-pq pqcommands

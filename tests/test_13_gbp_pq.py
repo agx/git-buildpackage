@@ -21,10 +21,12 @@ import os
 import unittest
 
 from gbp.command_wrappers import GitCommand
+from gbp.errors import GbpError
 from gbp.git.commit import GitCommitInfo
 from gbp.scripts.pq import (generate_patches, export_patches,
                             import_quilt_patches, rebase_pq,
                             switch_pq,
+                            upstream_sha_from_commit,
                             SERIES_FILE)
 from gbp.scripts.common import pq
 import gbp.patch_series
@@ -439,6 +441,87 @@ class TestFromTAG(testutils.DebianGitTestRepo):
         self.assertFalse(os.path.exists(os.path.join(self.repo.path,
                                                      os.path.dirname(SERIES_FILE),
                                                      'added-bar.patch')))
+
+
+class TestUpstreamCommitFromOrigin(unittest.TestCase):
+    """Test extraction of upstream commits from DEP-3 Origin headers"""
+
+    upstream_sha = '0123456789abcdef0123456789abcdef01234567'
+    numeric_id = '941789967361097728'
+    sha256_id = '0123456789abcdef' * 4
+
+    @staticmethod
+    def _commit_info(body):
+        return GitCommitInfo(commitish='1234567',
+                             commit_sha='1234567',
+                             author=None,
+                             committer=None,
+                             subject='A patch',
+                             patchname='a-patch',
+                             body=body,
+                             files={})
+
+    def test_commit_ids(self):
+        """Origin values from which a commit id is extracted"""
+        sha = self.upstream_sha
+        for body, expected in [
+            # keyword prefixes
+            (f'Origin: upstream, https://github.com/foo/bar/commit/{sha}', sha),
+            (f'Origin: backport, https://github.com/foo/bar/commit/{sha}', sha),
+            (f'Origin: vendor, https://github.com/foo/bar/commit/{sha}', sha),
+            (f'Origin: other, https://github.com/foo/bar/commit/{sha}', sha),
+            (f'Origin: some-other-keyword, https://github.com/foo/bar/commit/{sha}', sha),
+            # no prefix
+            (f'Origin: https://salsa.debian.org/foo/bar/commit/{sha}', sha),
+            # commit URLs of various forges
+            ('Origin: upstream, https://github.com/openstack/nova/commit/a6ab5eca201b1f5d3d4611263501cca72c5e8ef2',
+             'a6ab5eca201b1f5d3d4611263501cca72c5e8ef2'),
+            ('Origin: backport, https://gitlab.gnome.org/GNOME/gdm/-/commit/98252084bfdf71525371e21a2f8dc774ae490a91',
+             '98252084bfdf71525371e21a2f8dc774ae490a91'),
+            ('Origin: https://git.kernel.org/pub/scm/linux/kernel/git/ieee1394/linux1394.git/commit/?id=98dd57f1e572057123c6a4b0c6dd9ff9b92a59df',
+             '98dd57f1e572057123c6a4b0c6dd9ff9b92a59df'),
+            (f'Origin: https://git.example.com/?p=repo.git;a=commit;h={sha}', sha),
+            (f'Origin: https://bitbucket.org/foo/bar/commits/{sha}', sha),
+            ('Origin: https://chromium.googlesource.com/chromium/src/+/a6ab5ec', 'a6ab5ec'),
+            # commit URL ending in .patch
+            ('Origin: upstream, https://github.com/zim-desktop-wiki/zim-desktop-wiki/commit/d33286c75b623cfb249c627b0c348be62e6377c9.patch',
+             'd33286c75b623cfb249c627b0c348be62e6377c9'),
+            # commit: prefixed and bare ids
+            (f'Origin: commit:{self.numeric_id}', self.numeric_id),
+            (f'Origin: {self.numeric_id}', self.numeric_id),
+            # id in an arbitrary URL
+            (f'Origin: https://twitter.com/MrT/status/{self.numeric_id}\n', self.numeric_id),
+            # 7 character abbreviated id
+            ('Origin: https://github.com/foo/bar/commit/a6ab5ec', 'a6ab5ec'),
+            # username/organization that is itself a valid commit id
+            (f'Origin: https://github.com/deadbeef/nova/commit/{sha}', sha),
+            (f"Origin: https://git.example.com/{'a' * 40}/repo/commit/{sha}", sha),
+            # sha256 commit ids
+            (f'Origin: https://github.com/foo/bar/commit/{self.sha256_id}', self.sha256_id),
+            (f'Origin: {self.sha256_id}', self.sha256_id),
+            # Origin header in a longer commit message body
+            (f'Some description.\n\nOrigin: upstream, https://github.com/foo/bar/commit/{sha}\nForwarded: not-needed\n', sha),
+        ]:
+            with self.subTest(body=body):
+                info = self._commit_info(body)
+                self.assertEqual(upstream_sha_from_commit(info), expected)
+
+    def test_no_commit_id(self):
+        """Origin values without anything resembling a commit id"""
+        for body in [
+            'Some description.\n',
+            'Origin: vendor, http://bugs.debian.org/cgi-bin/bugreport.cgi?msg=80;bug=265678',
+            'Origin: https://github.com/foo/bar',
+            'Origin: not-needed',
+            # commit id shorter than 7 characters
+            'Origin: https://github.com/foo/bar/commit/a6ab5e',
+            # longer than a sha256
+            f"Origin: https://github.com/foo/bar/commit/{'a' * 65}",
+        ]:
+            with self.subTest(body=body):
+                info = self._commit_info(body)
+                with self.assertRaises(GbpError):
+                    upstream_sha_from_commit(info)
 
 
 def _patch_path(name):
