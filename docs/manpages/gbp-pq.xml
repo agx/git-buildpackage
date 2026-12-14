@@ -138,7 +138,9 @@
           Use <citerefentry><refentrytitle>git-range-diff</refentrytitle><manvolnum>1</manvolnum></citerefentry>
           to compare a patch-queue commit or range of patch-queue commits
           against the upstream commit given by the DEP-3
-          <computeroutput>Origin</computeroutput> header.
+          <computeroutput>Origin</computeroutput> header or the trailer added by
+          <citerefentry><refentrytitle>git-cherry-pick</refentrytitle><manvolnum>1</manvolnum></citerefentry>
+          if no <computeroutput>Origin</computeroutput> header is given.
           </para>
           <para>
           The upstream commits must exist in the local repository.

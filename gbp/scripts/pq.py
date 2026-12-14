@@ -48,6 +48,11 @@ DEP3_ORIGIN_RE = re.compile(
     r"^Origin:.*\b([0-9a-fA-F]{7,64})\b",
     re.MULTILINE | re.IGNORECASE)
 
+# git-cherry-pick -x >= 1.4.3 uses "(cherry picked from commit <sha>)"
+GIT_CHERRY_PICKED_RE = re.compile(
+    r"^\(cherry picked from commit ([0-9a-fA-F]{7,64})\)\s*$",
+    re.MULTILINE)
+
 
 def generate_patches(repo: DebianGitRepository, start: str, end: str, outdir: str, options) -> list[str]:
     """
@@ -394,12 +399,21 @@ def switch_pq(repo: DebianGitRepository, branch: str, options: Values):
 
 
 def upstream_sha_from_commit(info: GitCommitInfo) -> str:
-    """This may produce false-positives: essentially the last 7 to 64 hex chars in Origin:"""
+    """
+    This may produce false-positives; in order of priority:
+    1. The last 7 to 64 hex chars in DEP-3 `Origin:`
+    2. The last 7 to 64 hex chars in "(cherry picked from commit ...)"
+    """
     origin = DEP3_ORIGIN_RE.search(info.body)
-    if not origin:
-        raise GbpError("No DEP-3 Origin header with a commit id found "
-                       f"in {info.commitish}")
-    return origin.group(1)
+    if origin:
+        return origin.group(1)
+
+    picks = GIT_CHERRY_PICKED_RE.findall(info.body)
+    if picks:
+        return picks[-1]
+
+    raise GbpError("No DEP-3 Origin header or '(cherry picked from...' found "
+                   f"in {info.commitish}")
 
 
 def review_pq(repo: DebianGitRepository, shas: list[str]):

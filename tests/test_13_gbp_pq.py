@@ -517,11 +517,45 @@ class TestUpstreamCommitFromOrigin(unittest.TestCase):
             'Origin: https://github.com/foo/bar/commit/a6ab5e',
             # longer than a sha256
             f"Origin: https://github.com/foo/bar/commit/{'a' * 65}",
+            # cherry picked from: not on a line of its own
+            f'This was (cherry picked from commit {self.upstream_sha})',
+            # cherry picked from: git never writes a hyphen
+            f'(cherry-picked from commit {self.upstream_sha})',
+            # cherry picked from: commit id shorter than 7 characters
+            '(cherry picked from commit a6ab5e)',
         ]:
             with self.subTest(body=body):
                 info = self._commit_info(body)
                 with self.assertRaises(GbpError):
                     upstream_sha_from_commit(info)
+
+    def test_cherry_picked(self):
+        """Commit ids from git-cherry-pick -x lines"""
+        sha = self.upstream_sha
+        other = 'fedcba9876543210fedcba9876543210fedcba98'
+        for body, expected in [
+            # git >= 1.4.3
+            (f'Some description.\n\n(cherry picked from commit {sha})\n', sha),
+            (f'(cherry picked from commit {self.sha256_id})', self.sha256_id),
+            # among other trailers
+            ((f'Some description.\n\nSigned-off-by: A <a@example.com>\n'
+              f'(cherry picked from commit {sha})\n'
+              'Signed-off-by: B <b@example.com>\n'), sha),
+            # multiple cherry picks: the last one wins
+            ((f'(cherry picked from commit {other})\n'
+             f'(cherry picked from commit {sha})\n'), sha),
+            # Origin takes precedence
+            ((f'Origin: upstream, https://github.com/foo/bar/commit/{sha}\n\n'
+             f'(cherry picked from commit {other})\n'), sha),
+            ((f'(cherry picked from commit {other})\n'
+             f'Origin: commit:{sha}\n'), sha),
+            # Origin without a commit id falls back to cherry picked from
+            (('Origin: vendor, http://bugs.debian.org/cgi-bin/bugreport.cgi?bug=265678\n\n'
+             f'(cherry picked from commit {sha})\n'), sha),
+        ]:
+            with self.subTest(body=body):
+                info = self._commit_info(body)
+                self.assertEqual(upstream_sha_from_commit(info), expected)
 
 
 def _patch_path(name):

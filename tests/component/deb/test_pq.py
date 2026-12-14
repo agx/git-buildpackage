@@ -201,6 +201,28 @@ Origin: backport, commit:%s
         self._test_pq(repo, 'review', [pq_start, pq_end])
 
     @RepoFixtures.quilt30()
+    def test_review_cherry_picked(self, repo):
+        """Test reviewing a patch cherry-picked with git cherry-pick -x"""
+        dsc = self._dsc_name("hello-debhelper", "2.6-2", "dsc-3.0")
+        assert import_dsc(["arg0", dsc]) == 0
+        upstream_sha = repo.rev_parse('upstream')
+        self._append_patch(repo, 'foo', '''\
+From: Mr. T. St <t@example.com>
+Subject: Foo patch
+
+(cherry picked from commit %s)
+---
+--- /dev/null
++++ b/foo
+@@ -0,0 +1 @@
++foo
+''' % upstream_sha)
+        self._test_pq(repo, 'import')
+        assert f'(cherry picked from commit {upstream_sha})' in \
+            repo.get_commit_info('HEAD')['body']
+        self._test_pq(repo, 'review', [repo.head])
+
+    @RepoFixtures.quilt30()
     def test_review_no_origin(self, repo):
         """Test that reviewing a commit without an Origin header fails"""
         dsc = self._dsc_name("hello-debhelper", "2.6-2", "dsc-3.0")
