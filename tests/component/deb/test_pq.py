@@ -153,6 +153,94 @@ Description: Short DEP-3 description
         assert author == '"Mr. T. St" <t@example.com>'
 
     @RepoFixtures.quilt30()
+    def test_review(self, repo):
+        """Test reviewing a single patch against its upstream commit"""
+        dsc = self._dsc_name("hello-debhelper", "2.6-2", "dsc-3.0")
+        assert import_dsc(["arg0", dsc]) == 0
+        upstream_sha = repo.rev_parse('upstream')
+        self._append_patch(repo, 'foo', '''\
+Author: Mr. T. St <t@example.com>
+Description: Foo patch
+Origin: upstream, https://git.example.com/example/foo.git/commit/?id=%s
+--- /dev/null
++++ b/foo
+@@ -0,0 +1 @@
++foo
+''' % upstream_sha)
+        self._test_pq(repo, 'import')
+        self._test_pq(repo, 'review', [repo.head])
+
+    @RepoFixtures.quilt30()
+    def test_review_range(self, repo):
+        """Test reviewing a range of patches against their upstream commits"""
+        dsc = self._dsc_name("hello-debhelper", "2.6-2", "dsc-3.0")
+        assert import_dsc(["arg0", dsc]) == 0
+        up_start = repo.rev_parse('upstream')
+        up_end = repo.head
+        self._append_patch(repo, 'foo', '''\
+Author: Mr. T. St <t@example.com>
+Description: Foo patch
+Origin: upstream, https://github.com/example/foo/commit/%s
+--- /dev/null
++++ b/foo
+@@ -0,0 +1 @@
++foo
+''' % up_start[:7])
+        self._append_patch(repo, 'bar', '''\
+Author: Mr. T. St <t@example.com>
+Description: Bar patch
+Origin: backport, commit:%s
+--- /dev/null
++++ b/bar
+@@ -0,0 +1 @@
++bar
+''' % up_end)
+        self._test_pq(repo, 'import')
+        pq_start = repo.rev_parse('HEAD~1')
+        pq_end = repo.head
+        self._test_pq(repo, 'review', [pq_start, pq_end])
+
+    @RepoFixtures.quilt30()
+    def test_review_cherry_picked(self, repo):
+        """Test reviewing a patch cherry-picked with git cherry-pick -x"""
+        dsc = self._dsc_name("hello-debhelper", "2.6-2", "dsc-3.0")
+        assert import_dsc(["arg0", dsc]) == 0
+        upstream_sha = repo.rev_parse('upstream')
+        self._append_patch(repo, 'foo', '''\
+From: Mr. T. St <t@example.com>
+Subject: Foo patch
+
+(cherry picked from commit %s)
+---
+--- /dev/null
++++ b/foo
+@@ -0,0 +1 @@
++foo
+''' % upstream_sha)
+        self._test_pq(repo, 'import')
+        assert f'(cherry picked from commit {upstream_sha})' in \
+            repo.get_commit_info('HEAD')['body']
+        self._test_pq(repo, 'review', [repo.head])
+
+    @RepoFixtures.quilt30()
+    def test_review_no_origin(self, repo):
+        """Test that reviewing a commit without an Origin header fails"""
+        dsc = self._dsc_name("hello-debhelper", "2.6-2", "dsc-3.0")
+        assert import_dsc(["arg0", dsc]) == 0
+        self._append_patch(repo, 'foo', '''\
+Author: Mr. T. St <t@example.com>
+Description: Foo patch
+--- /dev/null
++++ b/foo
+@@ -0,0 +1 @@
++foo
+''')
+        self._test_pq(repo, 'import')
+        os.chdir(os.path.abspath(repo.path))
+        ret = pq(['arg0', 'review', repo.head])
+        assert ret == 1, "Running gbp pq review should have failed"
+
+    @RepoFixtures.quilt30()
     def test_import_poor_dep3_behaviour(self, repo):
         """Demonstrate the issues with the current DEP-3 support"""
 

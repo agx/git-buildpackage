@@ -19,6 +19,7 @@
 import errno
 import os
 from optparse import Values
+import re
 import shutil
 import sys
 import tempfile
@@ -26,6 +27,7 @@ from gbp.config import GbpOptionParserDebian
 from gbp.deb.source import DebianSource
 from gbp.deb.git import DebianGitRepository
 from gbp.git import GitRepositoryError
+from gbp.git.commit import GitCommitInfo
 from gbp.command_wrappers import (GitCommand, CommandExecFailed)
 from gbp.errors import GbpError
 import gbp.log
@@ -41,6 +43,15 @@ from gbp.dch import extract_bts_cmds
 
 PATCH_DIR = "debian/patches/"
 SERIES_FILE = os.path.join(PATCH_DIR, "series")
+
+DEP3_ORIGIN_RE = re.compile(
+    r"^Origin:.*\b([0-9a-fA-F]{7,64})\b",
+    re.MULTILINE | re.IGNORECASE)
+
+# git-cherry-pick -x >= 1.4.3 uses "(cherry picked from commit <sha>)"
+GIT_CHERRY_PICKED_RE = re.compile(
+    r"^\(cherry picked from commit ([0-9a-fA-F]{7,64})\)\s*$",
+    re.MULTILINE)
 
 
 def generate_patches(repo: DebianGitRepository, start: str, end: str, outdir: str, options) -> list[str]:
@@ -387,6 +398,48 @@ def switch_pq(repo: DebianGitRepository, branch: str, options: Values):
         switch_to_pq_branch(repo, branch)
 
 
+def upstream_sha_from_commit(info: GitCommitInfo) -> str:
+    """
+    This may produce false-positives; in order of priority:
+    1. The last 7 to 64 hex chars in DEP-3 `Origin:`
+    2. The last 7 to 64 hex chars in "(cherry picked from commit ...)"
+    """
+    origin = DEP3_ORIGIN_RE.search(info.body)
+    if origin:
+        return origin.group(1)
+
+    picks = GIT_CHERRY_PICKED_RE.findall(info.body)
+    if picks:
+        return picks[-1]
+
+    raise GbpError("No DEP-3 Origin header or '(cherry picked from...' found "
+                   f"in {info.commitish}")
+
+
+def review_pq(repo: DebianGitRepository, shas: list[str]):
+    """Compare patch-queue commits against their upstream originals
+    using git range-diff"""
+    pairs = []
+    for sha in shas:
+        if not repo.has_treeish(sha):
+            raise GbpError(f"{sha} is not a valid tree-ish")
+        upstream = upstream_sha_from_commit(repo.get_commit_info(sha))
+        if not repo.has_treeish(upstream):
+            raise GbpError(f"Upstream commit '{upstream}' from {sha} not found")
+        pairs.append((sha, upstream))
+
+    if len(pairs) == 1:
+        (pq_sha, up_sha), = pairs
+        up_spec = "%s^..%s" % (up_sha, up_sha)
+        pq_spec = "%s^..%s" % (pq_sha, pq_sha)
+    else:
+        (pq_start, up_start), (pq_end, up_end) = pairs
+        up_spec = "%s^..%s" % (up_start, up_end)
+        pq_spec = "%s^..%s" % (pq_start, pq_end)
+
+    GitCommand("range-diff", cwd=repo.path)([up_spec, pq_spec])
+
+
 def check_clean(repo: DebianGitRepository, options: Values):
     if not options.ignore_new:
         (clean, out) = repo.is_clean()
@@ -407,7 +460,9 @@ Actions:
                  branch and rebase against current branch.
   drop           drop (delete) the patch queue associated to the current branch.
   apply          apply a patch
-  switch         switch to patch-queue branch and vice versa"""
+  switch         switch to patch-queue branch and vice versa
+  review         compare patch-queue commits against their upstream
+                 origin using git range-diff"""
 
 
 def build_parser(name: str) -> GbpOptionParserDebian | None:
@@ -472,6 +527,10 @@ def main(argv):
             return 1
         else:
             patchfile = args[2]
+    elif args[1] in ["review"]:
+        if len(args) not in (3, 4):
+            gbp.log.err("review needs one or two commits.")
+            return 1
     else:
         gbp.log.err("Unknown action '%s'." % args[1])
         return 1
@@ -499,6 +558,8 @@ def main(argv):
             apply_single_patch(repo, current, patch, maintainer, options.topic)
         elif action == "switch":
             switch_pq(repo, current, options)
+        elif action == "review":
+            review_pq(repo, args[2:])
     except KeyboardInterrupt:
         retval = 1
         gbp.log.err("Interrupted. Aborting.")

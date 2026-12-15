@@ -41,6 +41,7 @@
         <arg><option>import</option></arg>
         <arg><option>rebase</option></arg>
         <arg><option>switch</option></arg>
+        <arg><option>review</option></arg>
       </group>
     </cmdsynopsis>
   </refsynopsisdiv>
@@ -126,6 +127,31 @@
           <para>
           Switch to the patch-queue branch if on the base branch and switch
           to base branch if on patch-queue branch.
+          </para>
+        </listitem>
+      </varlistentry>
+      <varlistentry>
+        <term><option>review</option> <replaceable>committish</replaceable> [<replaceable>committish_end</replaceable>]
+        </term>
+        <listitem>
+          <para>
+          Use <citerefentry><refentrytitle>git-range-diff</refentrytitle><manvolnum>1</manvolnum></citerefentry>
+          to compare a patch-queue commit or range of patch-queue commits
+          against the upstream commit given by the DEP-3
+          <computeroutput>Origin</computeroutput> header or the trailer added by
+          <citerefentry><refentrytitle>git-cherry-pick</refentrytitle><manvolnum>1</manvolnum></citerefentry>
+          if no <computeroutput>Origin</computeroutput> header is given.
+          </para>
+          <para>
+          The upstream commits must exist in the local repository.
+          </para>
+          <para>
+          If <replaceable>committish_end</replaceable> is given, the diffspec
+          passed to
+          <citerefentry><refentrytitle>git-range-diff</refentrytitle><manvolnum>1</manvolnum></citerefentry>
+          is <replaceable>committish</replaceable>^..<replaceable>committish_end</replaceable>.
+          This requires that the patch-queue commits are in the same order as
+          upstream.
           </para>
         </listitem>
       </varlistentry>
