@@ -180,7 +180,7 @@ def download_orig(url: str) -> DebianUpstreamSource:
 
     sig = f'{target}.asc'
     if os.path.exists(sig):
-        gbp.log.debug(f"Signature {target} found for {sig}")
+        gbp.log.debug(f"Signature {sig} found for {target}")
         signature = sig
     else:
         signature = None
