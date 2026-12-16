@@ -6,6 +6,8 @@ from . import testutils
 
 import unittest
 
+from unittest import mock
+
 from gbp.deb.uscan import Uscan
 
 
@@ -41,3 +43,18 @@ gpgv:                 aka "Richard W.M. Jones <rich@annexia.org>"
         self.assertTrue(uscan.scan())
         self.assertFalse(uscan.uptodate)
         self.assertEqual(uscan.tarball, '../virt-what_1.18.orig.tar.gz')
+
+    def test_uscan_retry_as_debversion(self):
+        """Test that a failed --download-version is retried as --download-debversion"""
+        failed = mock.Mock(returncode=1,
+                           **{'communicate.return_value': (b'<dehs><errors>uscan: no match</errors></dehs>', b'')})
+        ok = mock.Mock(returncode=0,
+                       **{'communicate.return_value': (self.uscan_ok, b'')})
+        with mock.patch('subprocess.Popen', side_effect=[failed, ok]) as popen:
+            uscan = Uscan()
+            self.assertTrue(uscan.scan(download_version='1.18-1'))
+        self.assertEqual(popen.call_count, 2)
+        first, second = [c.args[0] for c in popen.call_args_list]
+        self.assertIn('--download-version', first)
+        self.assertEqual(second[second.index('--download-debversion') + 1], '1.18-1')
+        self.assertNotIn('--download-version', second)
