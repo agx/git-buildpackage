@@ -113,6 +113,11 @@ class ComponentTestBase(unittest.TestCase, GbpLogTester):
         # Don't let git see that we're (possibly) under a git directory
         cls.orig_env = os.environ.copy()
         os.environ['GIT_CEILING_DIRECTORIES'] = os.getcwd()
+        # Background "git maintenance --auto" (spawned by e.g. git commit)
+        # races with tearDown's rmtree
+        os.environ['GIT_CONFIG_COUNT'] = '1'
+        os.environ['GIT_CONFIG_KEY_0'] = 'maintenance.auto'
+        os.environ['GIT_CONFIG_VALUE_0'] = 'false'
         # Create a top-level tmpdir for the test
         cls._tmproot = tempfile.mkdtemp(prefix='gbp_%s_' % cls.__name__,
                                         dir='.')
