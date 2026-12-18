@@ -190,7 +190,7 @@ def find_upstream(use_uscan, args, version=None) -> DebianUpstreamSource | None:
     else:
         sig = f'{args[0]}.asc'
         if os.path.exists(sig):
-            gbp.log.debug(f"Signature {args[0]} found for {sig}")
+            gbp.log.debug(f"Signature {sig} found for {args[0]}")
             return DebianUpstreamSource(args[0], sig=sig)
         else:
             return DebianUpstreamSource(args[0], sig=None)

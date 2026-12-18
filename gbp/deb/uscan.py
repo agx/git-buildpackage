@@ -146,7 +146,7 @@ class Uscan:
         if download_version:
             cmd += ['--download-version', download_version]
         elif download_debversion:
-            cmd += ['--download-debversion', download_version]
+            cmd += ['--download-debversion', download_debversion]
         p = subprocess.Popen(cmd, cwd=self._dir, stdout=subprocess.PIPE)
         out = p.communicate()[0].decode()
         # uscan exits with 1 in case of up-to-date and when an error occurred.
@@ -157,7 +157,7 @@ class Uscan:
         if p.returncode:
             # If we didn't find the given version retry as debian version
             if download_version:
-                return self.scan(destdir, download_version=None, download_debversion=download_debversion)
+                return self.scan(destdir, download_version=None, download_debversion=download_version)
             self._raise_error(out)
 
         self._parse(out)

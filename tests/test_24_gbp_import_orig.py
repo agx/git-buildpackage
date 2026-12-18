@@ -23,6 +23,7 @@ class TestImportOrigDownload(DebianGitTestRepo):
 
     def setUp(self):
         DebianGitTestRepo.setUp(self)
+        self.addCleanup(os.chdir, os.getcwd())
         os.chdir(self.repo.path)
 
     def test_404_download(self):
@@ -42,6 +43,7 @@ class TestIs30Quilt(DebianGitTestRepo):
 
     def setUp(self):
         DebianGitTestRepo.setUp(self)
+        self.addCleanup(os.chdir, os.getcwd())
         os.chdir(self.repo.path)
         os.makedirs('debian/source/')
 
@@ -75,6 +77,7 @@ class TestMergeModeReplace(DebianGitTestRepo):
 
     def setUp(self):
         DebianGitTestRepo.setUp(self)
+        self.addCleanup(os.chdir, os.getcwd())
         os.chdir(self.repo.path)
 
     def testDebianDir(self):

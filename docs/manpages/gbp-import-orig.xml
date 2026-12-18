@@ -131,7 +131,12 @@
         <listitem>
           <para>
           The upstream version number. With <option>--uscan</option>, passed to
-          uscan as <option>--download-version</option>
+          uscan as <option>--download-version</option>. If uscan can't find that
+          version, it is passed as <option>--download-debversion</option>
+          instead, so uscan strips the epoch and &debian; revision and applies
+          <replaceable>dversionmangle</replaceable> from
+          <filename>debian/watch</filename> (e.g. for repacked
+          <replaceable>1.0+dfsg</replaceable> tarballs).
           </para>
         </listitem>
       </varlistentry>
